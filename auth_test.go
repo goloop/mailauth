@@ -216,3 +216,64 @@ func FuzzPolicy(f *testing.F) {
 		_ = Verify(t.Context(), records{}, []byte("DKIM-Signature: "+s+"\r\nFrom: a@example.org\r\n\r\n"), time.Time{})
 	})
 }
+
+func TestReportService(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("From: reports@example.org\r\nTo: tlsrpt@example.net\r\nTLS-Report-Domain: example.net\r\nTLS-Report-Submitter: example.org\r\nSubject: Report\r\n\r\nReport\r\n")
+	sig, err := (Signer{Domain: "example.org", Selector: "s1", Key: key}).Sign(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := append(sig, raw...)
+	txt, err := PublicRecord(key.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for service, want := range map[string][2]Status{
+		"email": {Pass, PermError}, "tlsrpt": {PermError, Pass}, "*": {Pass, Pass}, "email:tlsrpt": {Pass, Pass},
+	} {
+		r := records{"s1._domainkey.example.org": {txt + "; s=" + service}}
+		normal := Verify(t.Context(), r, signed, time.Time{})
+		report := VerifyTLSReport(t.Context(), r, signed, time.Time{})
+		if len(normal) != 1 || len(report) != 1 || normal[0].Status != want[0] || report[0].Status != want[1] {
+			t.Fatal(service, normal, report)
+		}
+		changed := bytes.Replace(signed, []byte("TLS-Report-Domain: example.net"), []byte("TLS-Report-Domain: other.net"), 1)
+		if VerifyTLSReport(t.Context(), r, changed, time.Time{})[0].Status == Pass {
+			t.Fatal("uncovered report domain")
+		}
+	}
+}
+
+func TestAggregateRecord(t *testing.T) {
+	dns := records{"_dmarc.example.org": {"v=DMARC1; p=reject; rua=mailto:z@example.org,mailto:a@example.org,mailto:z@example.org"}}
+	source := netip.MustParseAddr("::ffff:192.0.2.7")
+	spf := Result{Domain: "other.test", Status: Pass}
+	sigs := []Result{{Domain: "other.test", Selector: "x", Status: Pass}, {Status: PermError}}
+	d := DMARC(t.Context(), dns, "example.org", false, spf, sigs)
+	dest, err := ReportDestinations(t.Context(), dns, d.Policy)
+	if err != nil || !slices.Equal(dest, []string{"z@example.org", "a@example.org"}) {
+		t.Fatal(dest, err)
+	}
+	row, err := d.AggregateRecord(source, "quarantine", "other.test", spf, sigs)
+	if err != nil || row.Row.IP != "192.0.2.7" || row.Row.Evaluated.SPF != Fail || row.Results.SPF.Result != Pass || len(row.Row.Evaluated.Reasons) != 1 || row.Row.Evaluated.Reasons[0].Type != "local_policy" {
+		t.Fatal(row, err)
+	}
+	d.Policy.Testing = "y"
+	row, err = d.AggregateRecord(source, "none", "", spf, sigs)
+	if err != nil || row.Row.Evaluated.Reasons[0].Type != "policy_test_mode" {
+		t.Fatal(row, err)
+	}
+	sigs = append(sigs, Result{Domain: "example.org", Selector: "s", Status: Pass})
+	d = DMARC(t.Context(), dns, "example.org", false, spf, sigs)
+	row, err = d.AggregateRecord(source, "none", "", spf, sigs)
+	if err != nil || row.Row.Evaluated.Disposition != "pass" || row.Row.Evaluated.DKIM != Pass || len(row.Results.DKIM) != 2 || row.Results.DKIM[0].Selector != "s" {
+		t.Fatal(row, err)
+	}
+	if _, err = d.AggregateRecord(source, "none", "mailbox@example.org", spf, sigs); !errors.Is(err, ErrReport) {
+		t.Fatal(err)
+	}
+}

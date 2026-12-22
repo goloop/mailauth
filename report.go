@@ -267,6 +267,15 @@ func (r Report) validate(legacy bool) error {
 				return ErrReport
 			}
 		}
+		if !legacy {
+			for _, reason := range ev.Reasons {
+				switch reason.Type {
+				case "local_policy", "mailing_list", "other", "policy_test_mode", "trusted_forwarder":
+				default:
+					return ErrReport
+				}
+			}
+		}
 		if a := rec.Results.SPF; a != nil {
 			if domain(a.Domain) == "" || a.Scope != "" && a.Scope != "mfrom" && !(legacy && a.Scope == "helo") || a.Result != SoftFail && !slices.Contains(allowed, a.Result) {
 				return ErrReport

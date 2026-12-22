@@ -41,3 +41,24 @@ RFC 9989 and RFC 9990. Failure reports and ARC are outside this package.
 Leave Signer.RelayRewritesDateAndID false by default. Enable it only for
 providers that replace Date and Message-ID, such as Amazon SES raw delivery.
 The signature still covers the subject, sender, recipients and message body.
+
+## Generating feedback
+
+Use `DMARCResult.AggregateRecord` with the peer IP, applied disposition,
+envelope domain and original authentication results. Sum identical records
+within one policy domain and reporting period. The evaluated SPF and DKIM
+fields reflect alignment. The underlying results remain separate. Preserve
+the originally published order of destinations. Recheck authorization on
+each attempt.
+
+## SMTP TLS reports
+
+`TLSReportDestinations` discovers RFC 8460 mailto and HTTPS destinations.
+Apply local network restrictions and rate limits to every request. Use
+`TLSReport.WriteJSON` and `Filename` for delivery. Sign the full message
+including both TLS-Report headers. For incoming mail, require a passing
+`VerifyTLSReport` result for the submitter. Keep these results separate from
+ordinary mail. `ReadTLSReport` checks JSON and gzip input, duplicate keys,
+one policy domain, 4 MiB input and 8 MiB expanded limits. Compare the
+headers with `Domain` and `Submitter`, then deduplicate. Report statistics
+are claims by the reporter. Never fetch URLs from failure details.

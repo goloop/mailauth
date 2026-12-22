@@ -45,7 +45,7 @@ type Signer struct {
 	RelayRewritesDateAndID bool
 }
 
-var signedNames = []string{"from", "to", "cc", "subject", "date", "message-id", "reply-to", "sender", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "in-reply-to", "references", "list-unsubscribe", "list-unsubscribe-post", "auto-submitted"}
+var signedNames = []string{"from", "to", "cc", "subject", "date", "message-id", "reply-to", "sender", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "in-reply-to", "references", "list-unsubscribe", "list-unsubscribe-post", "auto-submitted", "tls-report-domain", "tls-report-submitter"}
 
 // Sign returns the DKIM-Signature header including its final CRLF.
 // Prepend it only after all other changes to the message are complete.

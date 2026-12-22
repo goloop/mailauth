@@ -9,6 +9,7 @@
 - **SPF** with nested DNS budgets, includes, redirection and macros.
 - **DKIM** signing and verification for RSA and Ed25519 with SHA-256.
 - **DMARC** policy discovery, DNS Tree Walk, strict and relaxed alignment.
+- **SMTP TLS reports** with scoped DKIM, JSON, gzip and URI discovery.
 - **Aggregate reports** with XML, gzip, mailto authorization and input bounds.
 
 ## Installation

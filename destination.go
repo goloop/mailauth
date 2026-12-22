@@ -81,7 +81,15 @@ func ReportDestinations(ctx context.Context, dns TXTResolver, p Policy) ([]strin
 		}
 		out = append(out, addr)
 	}
-	slices.Sort(out)
-	out = slices.Compact(out)
-	return out[:min(len(out), 16)], nil
+	// Process recipients in published order, including replacements.
+	unique := out[:0]
+	for _, addr := range out {
+		if !slices.Contains(unique, addr) {
+			unique = append(unique, addr)
+		}
+		if len(unique) == 16 {
+			break
+		}
+	}
+	return unique, nil
 }

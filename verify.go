@@ -17,6 +17,17 @@ import (
 // results in an empty slice. The verifier requires full body coverage and
 // SHA-256. now may be zero to use the current time.
 func Verify(ctx context.Context, dns TXTResolver, raw []byte, now time.Time) []Result {
+	return verify(ctx, dns, raw, now, "email")
+}
+
+// VerifyTLSReport applies DKIM service restrictions for an RFC 8460 report.
+// Require a passing signature from the reporting domain. These results
+// must not authorize ordinary email or be used for its DMARC evaluation.
+func VerifyTLSReport(ctx context.Context, dns TXTResolver, raw []byte, now time.Time) []Result {
+	return verify(ctx, dns, raw, now, "tlsrpt")
+}
+
+func verify(ctx context.Context, dns TXTResolver, raw []byte, now time.Time, service string) []Result {
 	fields, body, err := splitMail(raw)
 	if err != nil {
 		return []Result{{Status: PermError, Reason: "invalid headers"}}
@@ -30,7 +41,7 @@ func Verify(ctx context.Context, dns TXTResolver, raw []byte, now time.Time) []R
 		if h.key != "dkim-signature" {
 			continue
 		}
-		results = append(results, verifyOne(ctx, dns, fields, i, now, func(relaxed bool) string {
+		results = append(results, verifyOne(ctx, dns, fields, i, now, service, func(relaxed bool) string {
 			if hashes[relaxed] == "" {
 				hashes[relaxed] = bodyDigest(body, relaxed)
 			}
@@ -43,7 +54,7 @@ func Verify(ctx context.Context, dns TXTResolver, raw []byte, now time.Time) []R
 	return results
 }
 
-func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int, now time.Time, hash func(bool) string) Result {
+func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int, now time.Time, service string, hash func(bool) string) Result {
 	signature := fields[index].raw
 	_, body, _ := strings.Cut(signature, ":")
 	m, ok := tags(body)
@@ -140,7 +151,7 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 	}
 	if v, present := key["s"]; present {
 		services := strings.Split(strip(v), ":")
-		if !slices.Contains(services, "*") && !slices.Contains(services, "email") {
+		if !slices.Contains(services, "*") && !slices.Contains(services, service) {
 			return result
 		}
 	}
