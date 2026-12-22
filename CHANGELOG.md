@@ -1,0 +1,5 @@
+# Changelog
+
+## [Unreleased]
+
+`mailauth` authenticates mail with SPF, DKIM and DMARC. It works with complete message bytes, a source IP and an injected DNS resolver.
