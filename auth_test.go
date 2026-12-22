@@ -178,6 +178,22 @@ func TestSignature(t *testing.T) {
 				}
 			}
 			check(signed, Pass)
+			for _, relay := range []bool{true, false} {
+				original := append([]byte("Date: Wed, 09 Dec 2026 18:00:00 +0000\r\nMessage-ID: <local@example.com>\r\n"), raw...)
+				sig, err := (Signer{Domain: "example.com", Selector: "s1", Key: key, RelayRewritesDateAndID: relay}).Sign(original)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(append(sig, original...), Pass)
+				replaced := bytes.Replace(original, []byte("local@"), []byte("relay@"), 1)
+				replaced = bytes.Replace(replaced, []byte("18:00:00"), []byte("18:00:01"), 1)
+				expected := Fail
+				if relay {
+					expected = Pass
+				}
+				check(append(sig, replaced...), expected)
+				check(append(sig, bytes.Replace(replaced, []byte("Subject: hello"), []byte("Subject: other"), 1)...), Fail)
+			}
 			check(bytes.Replace(signed, []byte("  Test"), []byte("\t Test  "), 1), Pass)
 			check(bytes.Replace(signed, []byte("Test"), []byte("Other"), 1), Fail)
 			check(append([]byte("From: other@test\r\n"), signed...), Fail)

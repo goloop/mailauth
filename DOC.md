@@ -37,3 +37,7 @@ identifier. Authenticate the transport separately.
 
 References include RFC 7208, RFC 6376, RFC 8301, RFC 8463, RFC 8601,
 RFC 9989 and RFC 9990. Failure reports and ARC are outside this package.
+
+Leave Signer.RelayRewritesDateAndID false by default. Enable it only for
+providers that replace Date and Message-ID, such as Amazon SES raw delivery.
+The signature still covers the subject, sender, recipients and message body.

@@ -40,6 +40,9 @@ type Signer struct {
 	Key              crypto.Signer
 	// Time can be set for reproducible tests. Zero uses the current time.
 	Time time.Time
+	// RelayRewritesDateAndID is for submission providers that replace
+	// Date and Message-ID before onward delivery, including SES.
+	RelayRewritesDateAndID bool
 }
 
 var signedNames = []string{"from", "to", "cc", "subject", "date", "message-id", "reply-to", "sender", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "in-reply-to", "references", "list-unsubscribe", "list-unsubscribe-post", "auto-submitted"}
@@ -72,6 +75,9 @@ func (s Signer) Sign(raw []byte) ([]byte, error) {
 	}
 	names := make([]string, 0, len(signedNames))
 	for _, k := range signedNames {
+		if s.RelayRewritesDateAndID && (k == "date" || k == "message-id") {
+			continue
+		}
 		n := counts[k]
 		if k == "from" || k == "reply-to" || k == "sender" || k == "subject" || k == "to" || k == "cc" {
 			n++
