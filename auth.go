@@ -1,4 +1,4 @@
-// Package mailauth evaluates SPF, DKIM and DMARC with caller-provided DNS.
+// Package mailauth evaluates SPF, DKIM, DMARC and ARC with caller-provided DNS.
 // It also signs complete messages and reads and writes aggregate reports.
 // A validation result describes authentication. The receiver decides what
 // to accept after considering the rest of its local policy.

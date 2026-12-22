@@ -49,7 +49,9 @@ var signedNames = []string{"from", "to", "cc", "subject", "date", "message-id", 
 
 // Sign returns the DKIM-Signature header including its final CRLF.
 // Prepend it only after all other changes to the message are complete.
-func (s Signer) Sign(raw []byte) ([]byte, error) {
+func (s Signer) Sign(raw []byte) ([]byte, error) { return s.sign(raw, 0) }
+
+func (s Signer) sign(raw []byte, instance int) ([]byte, error) {
 	d, sel := domain(s.Domain), domain(s.Selector)
 	if s.Key == nil || d == "" || sel == "" || len(d)+len(sel) > 240 {
 		return nil, ErrDKIM
@@ -97,12 +99,22 @@ func (s Signer) Sign(raw []byte) ([]byte, error) {
 			names = append(names, k)
 		}
 	}
+	if instance > 0 {
+		for range counts["dkim-signature"] {
+			names = append(names, "dkim-signature")
+		}
+	}
 	ts := s.Time
 	if ts.IsZero() {
 		ts = time.Now()
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "DKIM-Signature: v=1; a=%s; c=relaxed/relaxed;\r\n\td=%s; s=%s; t=%d;\r\n\th=", alg, d, sel, ts.Unix())
+	if instance == 0 {
+		b.WriteString("DKIM-Signature: v=1; ")
+	} else {
+		fmt.Fprintf(&b, "ARC-Message-Signature: i=%d; ", instance)
+	}
+	fmt.Fprintf(&b, "a=%s; c=relaxed/relaxed;\r\n\td=%s; s=%s; t=%d;\r\n\th=", alg, d, sel, ts.Unix())
 	used := 3
 	for i, k := range names {
 		if i > 0 {
@@ -121,6 +133,9 @@ func (s Signer) Sign(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.complete(&b, digest, opts)
+}
+func (s Signer) complete(b *strings.Builder, digest []byte, opts crypto.Hash) ([]byte, error) {
 	sig, err := s.Key.Sign(rand.Reader, digest, opts)
 	if err != nil {
 		return nil, err

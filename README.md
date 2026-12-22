@@ -2,13 +2,14 @@
 
 # mailauth
 
-`mailauth` authenticates mail with SPF, DKIM and DMARC. It works with complete message bytes, a source IP and an injected DNS resolver.
+`mailauth` authenticates mail with SPF, DKIM, DMARC and ARC. It works with complete message bytes, a source IP and an injected DNS resolver.
 
 ## Features
 
 - **International identifiers** for SPF, DKIM and DMARC (RFC 8616).
 - **SPF** with nested DNS budgets, includes, redirection and macros.
 - **DKIM** signing and verification for RSA and Ed25519 with SHA-256.
+- **ARC** chain validation and sealing with typed local evidence.
 - **DMARC** policy discovery, DNS Tree Walk, strict and relaxed alignment.
 - **SMTP TLS reports** with scoped DKIM, JSON, gzip and URI discovery.
 - **Aggregate reports** with XML, gzip, mailto authorization and input bounds.

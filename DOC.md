@@ -36,7 +36,7 @@ an idempotency key scoped to the domain, reporting organization and report
 identifier. Authenticate the transport separately.
 
 References include RFC 7208, RFC 6376, RFC 8301, RFC 8463, RFC 8601,
-RFC 9989 and RFC 9990. Failure reports and ARC are outside this package.
+RFC 9989 and RFC 9990. Failure reports are outside this package.
 
 Leave Signer.RelayRewritesDateAndID false by default. Enable it only for
 providers that replace Date and Message-ID, such as Amazon SES raw delivery.
@@ -80,3 +80,23 @@ on the wire. Always verify the original, unmodified message. SPF records
 remain ASCII. Terms expanding the local part of an international address
 via %{s} or %{l} are skipped. The SMTP transport controls SMTPUTF8 and
 the separate validation of envelope addresses.
+
+## ARC and intermediaries
+
+Call VerifyARC on the input before rewriting any fields or the body.
+Use a deadline on the resolver context. Validation covers the most recent
+ARC-Message-Signature and every ARC-Seal. There are at most 50 sets and
+one TXT lookup per distinct selector and domain within this operation.
+No chain returns None. Structural, signature or DNS errors return Fail
+as required by RFC 8617. Pass only authenticates the chain. Treat every
+intermediary as untrusted unless explicitly enrolled in local policy.
+Use Last for the verified final sealer. Never relax DMARC solely on ARC.
+
+Build Assessment from your own checks. Header generates a fresh
+Authentication-Results field. Remove untrusted fields at your boundary.
+After making all modifications and adding any DKIM signature, pass the
+original ARCResult, the final message and the assessment to Signer.SealARC.
+Prepend the returned bytes to that message. The original ARC sets must be
+intact. A cryptographic failure yields a fail seal over just the new set.
+Stop at an already failed, malformed or full chain. Do not use a relay
+that rewrites the signed content after sealing.

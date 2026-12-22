@@ -60,7 +60,8 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 	m, ok := tags(body)
 	d, s := domain(m["d"]), domain(m["s"])
 	result := Result{Domain: d, Selector: s, Status: PermError, Reason: "invalid signature fields"}
-	if !ok || m["v"] != "1" || m["b"] == "" || m["bh"] == "" || m["h"] == "" || s == "" || d == "" || len(s)+len(d) > 240 {
+	ams := fields[index].key == arcMessage
+	if !ok || (!ams && m["v"] != "1") || m["b"] == "" || m["bh"] == "" || m["h"] == "" || s == "" || d == "" || len(s)+len(d) > 240 {
 		return result
 	}
 	if m["a"] != "rsa-sha256" && m["a"] != "ed25519-sha256" {
@@ -74,7 +75,7 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 		return result
 	}
 	identity := d
-	if i, present := m["i"]; present {
+	if i, present := m["i"]; present && !ams {
 		_, v, at := strings.Cut(strip(i), "@")
 		identity = domain(v)
 		if !at || !childOf(identity, d) {
@@ -124,6 +125,11 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 	if err != nil {
 		return result
 	}
+	return verifyDigest(ctx, dns, service, result, identity, m["a"], digest, sig)
+}
+
+func verifyDigest(ctx context.Context, dns TXTResolver, service string, result Result, identity, algorithm string, digest, sig []byte) Result {
+	d, s := result.Domain, result.Selector
 	if dns == nil {
 		result.Status = TempError
 		result.Reason = "resolver unavailable"
@@ -165,7 +171,7 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 	var valid bool
 	switch key["k"] {
 	case "rsa", "":
-		if m["a"] != "rsa-sha256" {
+		if algorithm != "rsa-sha256" {
 			return result
 		}
 		pub, err := x509.ParsePKIXPublicKey(der)
@@ -178,7 +184,7 @@ func verifyOne(ctx context.Context, dns TXTResolver, fields []header, index int,
 		}
 		valid = rsa.VerifyPKCS1v15(rsaKey, crypto.SHA256, digest, sig) == nil
 	case "ed25519":
-		if m["a"] != "ed25519-sha256" || len(der) != ed25519.PublicKeySize {
+		if algorithm != "ed25519-sha256" || len(der) != ed25519.PublicKeySize {
 			return result
 		}
 		valid = ed25519.Verify(ed25519.PublicKey(der), digest, sig)
