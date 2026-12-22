@@ -279,7 +279,7 @@ func (c *spfCheck) eval(name string, depth int) Status {
 			return m.qualifier
 		}
 	}
-	if redirect != "" {
+	if redirect != "" && !c.inapplicable(redirect) {
 		if !c.spend() {
 			return PermError
 		}
@@ -300,6 +300,9 @@ func (c *spfCheck) match(m mechanism, current string, depth int) (bool, Status) 
 	}
 	if !c.spend() {
 		return false, PermError
+	}
+	if c.inapplicable(m.target) {
+		return false, ""
 	}
 	name := current
 	if m.target != "" {

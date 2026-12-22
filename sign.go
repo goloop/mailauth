@@ -54,6 +54,17 @@ func (s Signer) Sign(raw []byte) ([]byte, error) {
 	if s.Key == nil || d == "" || sel == "" || len(d)+len(sel) > 240 {
 		return nil, ErrDKIM
 	}
+	// The signature input includes the exact wire spelling, even when DNS
+	// uses an A-label for the corresponding international domain.
+	if international(s.Domain) {
+		d = strings.TrimSuffix(s.Domain, ".")
+	}
+	if international(s.Selector) {
+		sel = strings.TrimSuffix(s.Selector, ".")
+	}
+	if len(d)+len(sel) > 900 {
+		return nil, ErrDKIM
+	}
 	pub := s.Key.Public()
 	if _, err := PublicRecord(pub); err != nil {
 		return nil, err

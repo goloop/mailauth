@@ -70,3 +70,13 @@ called only for a failure when an absent author would change the requested
 handling. A missing TXT, A or MX record alone does not establish NXDOMAIN.
 A CNAME owner exists even if its target does not. A temporary error here
 requests no disposition and returns TempError.
+
+## International mail
+
+Follow [RFC 8616](https://www.rfc-editor.org/rfc/rfc8616). DNS lookup and
+alignment use validated ASCII A-labels, as do results. DKIM signs the
+specified Unicode or ASCII spelling and verifies the exact bytes supplied
+on the wire. Always verify the original, unmodified message. SPF records
+remain ASCII. Terms expanding the local part of an international address
+via %{s} or %{l} are skipped. The SMTP transport controls SMTPUTF8 and
+the separate validation of envelope addresses.

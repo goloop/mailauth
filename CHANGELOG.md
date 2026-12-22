@@ -11,3 +11,6 @@ Support bounded SMTP TLS reports, URI discovery and DKIM service separation.
 
 Evaluate np using the author domain's DNS status when it changes a failure
 policy. Avoid substituting an ancestor for an invalid direct policy.
+
+Support international identifiers in SPF, DKIM and DMARC under RFC 8616.
+The module now requires Go 1.26.

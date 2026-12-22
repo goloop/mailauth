@@ -13,6 +13,22 @@ func validMacro(s string) bool {
 	return ok
 }
 
+// RFC 8616 section 4 makes a term using an international local part
+// inapplicable, even for transforms that would otherwise remove it.
+func (c *spfCheck) inapplicable(target string) bool {
+	if target == "" || !international(c.local) {
+		return false
+	}
+	used := false
+	_, _ = macros(target, func(ch byte) string {
+		if ch == 's' || ch == 'l' {
+			used = true
+		}
+		return "value"
+	})
+	return used
+}
+
 func (c *spfCheck) expand(s, current string) string {
 	expanded, ok := macros(s, func(ch byte) string {
 		switch ch {

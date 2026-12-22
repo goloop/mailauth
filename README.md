@@ -6,6 +6,7 @@
 
 ## Features
 
+- **International identifiers** for SPF, DKIM and DMARC (RFC 8616).
 - **SPF** with nested DNS budgets, includes, redirection and macros.
 - **DKIM** signing and verification for RSA and Ed25519 with SHA-256.
 - **DMARC** policy discovery, DNS Tree Walk, strict and relaxed alignment.
@@ -22,7 +23,7 @@ go get github.com/goloop/mailauth
 import "github.com/goloop/mailauth"
 ```
 
-Requires Go 1.24 or newer. The package has no third-party dependencies.
+Requires Go 1.26 or newer. International domain validation uses Go's extended networking library.
 
 ## Quick start
 

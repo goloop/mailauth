@@ -10,6 +10,9 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 )
 
 // TXTResolver returns records, with all chunks of each record joined.
@@ -52,8 +55,29 @@ func noData(err error) bool {
 	return errors.As(err, &de) && de.IsNotFound
 }
 
+func international(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return true
+		}
+	}
+	return false
+}
+
+// Keep DNS and alignment identities in A-label form. Registration validation
+// prevents a malformed U-label from being silently mapped to another name.
 func domain(s string) string {
 	s = strings.TrimSuffix(s, ".")
+	if len(s) > 1024 || !utf8.ValidString(s) {
+		return ""
+	}
+	if international(s) || strings.Contains(strings.ToLower(s), "xn--") {
+		converted, err := idna.Registration.ToASCII(strings.ToLower(s))
+		if err != nil {
+			return ""
+		}
+		s = converted
+	}
 	if len(s) < 1 || len(s) > 253 {
 		return ""
 	}
