@@ -277,3 +277,50 @@ func TestAggregateRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAuthorExistence(t *testing.T) {
+	r := records{"_dmarc.example.org": {"v=DMARC1; p=none; sp=quarantine; np=reject; psd=n"}}
+	author := "mail.example.org"
+	for _, tc := range []struct {
+		nx     bool
+		err    error
+		status Status
+		want   string
+	}{
+		{true, nil, Fail, "reject"}, {false, nil, Fail, "quarantine"}, {false, context.DeadlineExceeded, TempError, "none"},
+	} {
+		n := 0
+		d := AssessDMARC(t.Context(), r, author, Result{Status: Fail}, nil, func(_ context.Context, q string) (bool, error) {
+			n++
+			if q != author+"." {
+				t.Fatal(q)
+			}
+			return tc.nx, tc.err
+		})
+		if d.Requested != tc.want || d.Status != tc.status || n != 1 {
+			t.Fatal(n, d)
+		}
+	}
+	if d := AssessDMARC(t.Context(), r, author, Result{Status: Fail}, nil, nil); d.Status != TempError {
+		t.Fatal(d)
+	}
+	skip := func(context.Context, string) (bool, error) { t.Fatal("irrelevant lookup"); return false, nil }
+	if d := AssessDMARC(t.Context(), r, author, Result{Status: Pass, Domain: author}, nil, skip); d.Status != Pass {
+		t.Fatal(d)
+	}
+	if d := AssessDMARC(t.Context(), r, "example.org", Result{Status: Fail}, nil, skip); d.Requested != "none" {
+		t.Fatal(d)
+	}
+	r["_dmarc.mail.example.org"] = []string{"v=DMARC1; p=invalid"}
+	if d := AssessDMARC(t.Context(), r, author, Result{Status: Fail}, nil, skip); d.Status != None {
+		t.Fatal(d)
+	}
+	r["_dmarc.mail.example.org"] = []string{"v=DMARC1; sp=quarantine; rua=mailto:a@example.org"}
+	if d := AssessDMARC(t.Context(), r, author, Result{Status: Fail}, nil, skip); d.Status != Fail || d.Requested != "none" {
+		t.Fatal(d)
+	}
+	r["_dmarc.mail.example.org"] = []string{"v=DMARC1; p=none; np=none; psd=n"}
+	if d := AssessDMARC(t.Context(), r, "sub.mail.example.org", Result{Status: Fail}, nil, skip); d.Requested != "none" {
+		t.Fatal(d)
+	}
+}

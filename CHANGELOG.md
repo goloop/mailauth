@@ -8,3 +8,6 @@ Add an explicit profile for relays that replace Date and Message-ID.
 
 Add aligned DMARC observations and preserve DNS destination order.
 Support bounded SMTP TLS reports, URI discovery and DKIM service separation.
+
+Evaluate np using the author domain's DNS status when it changes a failure
+policy. Avoid substituting an ancestor for an invalid direct policy.

@@ -179,6 +179,20 @@ func TreeWalk(ctx context.Context, dns TXTResolver, name string) (Walk, error) {
 		}
 		policy, err := ParsePolicy(target, found)
 		if err != nil {
+			// A lone record with unusable policy tags and no valid
+			// reporting address disables processing at that location.
+			// Do not silently substitute an ancestor's stricter policy.
+			records[target] = Policy{}
+			if policy.PSD == "n" {
+				walk.Organization = target
+				break
+			}
+			if policy.PSD == "y" {
+				if target != name {
+					walk.Organization = strings.Join(parts[len(parts)-i-1:], ".")
+				}
+				break
+			}
 			continue
 		}
 		records[target] = policy
@@ -280,4 +294,32 @@ func DMARC(ctx context.Context, dns TXTResolver, author string, nonexistent bool
 		result.Status = Fail
 	}
 	return result
+}
+
+// AssessDMARC uses the author domain's DNS response code when the np tag
+// would change the handling of a failure. The callback receives an absolute
+// DNS name. Return true only for NXDOMAIN at that name, never for an empty
+// record set or a missing target of a CNAME. An indeterminate result yields
+// TempError without a requested disposition. Use DMARC instead if the
+// existence of the author domain is already known.
+func AssessDMARC(ctx context.Context, dns TXTResolver, author string, spf Result, dkim []Result, nxDomain func(context.Context, string) (bool, error)) DMARCResult {
+	r := DMARC(ctx, dns, author, false, spf, dkim)
+	if r.Status != Fail || r.Policy.NP == "" || r.Author == r.Policy.Domain {
+		return r
+	}
+	np := r.Policy.Requested(r.Author, true)
+	if np == r.Requested {
+		return r
+	}
+	if nxDomain != nil {
+		nx, err := nxDomain(ctx, r.Author+".")
+		if err == nil {
+			if nx {
+				r.Requested = np
+			}
+			return r
+		}
+	}
+	r.Status, r.Requested = TempError, "none"
+	return r
 }

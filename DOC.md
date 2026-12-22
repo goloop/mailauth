@@ -62,3 +62,11 @@ ordinary mail. `ReadTLSReport` checks JSON and gzip input, duplicate keys,
 one policy domain, 4 MiB input and 8 MiB expanded limits. Compare the
 headers with `Domain` and `Submitter`, then deduplicate. Report statistics
 are claims by the reporter. Never fetch URLs from failure details.
+
+### Author domain existence
+
+Pass a DNS response code lookup to AssessDMARC for policies with np. It is
+called only for a failure when an absent author would change the requested
+handling. A missing TXT, A or MX record alone does not establish NXDOMAIN.
+A CNAME owner exists even if its target does not. A temporary error here
+requests no disposition and returns TempError.
