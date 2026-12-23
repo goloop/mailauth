@@ -1,21 +1,19 @@
 # Changelog
 
-## [Unreleased]
+All notable changes to this project will be documented in this file.
 
-- Update golang.org/x/net for the December 2026 IDNA security fix.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Add VerifyARC, Assessment.Header and Signer.SealARC for RFC 8617. Verify
-the latest message and all seals. Keep forwarding trust separate.
+## [1.0.0] - 2026-12-23
 
-`mailauth` authenticates mail with SPF, DKIM and DMARC. It works with complete message bytes, a source IP and an injected DNS resolver.
+First release.
 
-Add an explicit profile for relays that replace Date and Message-ID.
-
-Add aligned DMARC observations and preserve DNS destination order.
-Support bounded SMTP TLS reports, URI discovery and DKIM service separation.
-
-Evaluate np using the author domain's DNS status when it changes a failure
-policy. Avoid substituting an ancestor for an invalid direct policy.
-
-Support international identifiers in SPF, DKIM and DMARC under RFC 8616.
-The module now requires Go 1.26.
+### Added
+- SPF, DKIM and DMARC verification for complete message bytes with a caller-provided DNS resolver.
+- DKIM signing with RSA and Ed25519, and an explicit profile for relays that replace Date and Message-ID.
+- `VerifyARC`, `Assessment.Header` and `Signer.SealARC` for ARC chains (RFC 8617).
+- DMARC policy discovery with DNS Tree Walk and the `np` policy for non-existent subdomains.
+- DMARC observations and bounded aggregate reports.
+- SMTP TLS reports with URI discovery and DKIM service separation.
+- International identifiers in SPF, DKIM and DMARC (RFC 8616).

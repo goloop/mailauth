@@ -1,4 +1,4 @@
-[![deps.dev](https://img.shields.io/badge/deps.dev-insights-4c8dbc)](https://deps.dev/go/github.com%2Fgoloop%2Fmailauth) [![License](https://img.shields.io/badge/license-MIT-brightgreen)](https://github.com/goloop/mailauth/blob/v1/LICENSE) [![Go Reference](https://img.shields.io/badge/godoc-reference-blue)](https://pkg.go.dev/github.com/goloop/mailauth) [![Stay with Ukraine](https://img.shields.io/static/v1?label=Stay%20with&message=Ukraine%20%E2%99%A5&color=ffD700&labelColor=0057B8&style=flat)](https://u24.gov.ua/)
+[![deps.dev](https://img.shields.io/badge/deps.dev-insights-4c8dbc)](https://deps.dev/go/github.com%2Fgoloop%2Fmailauth) [![License](https://img.shields.io/badge/license-MIT-brightgreen)](https://github.com/goloop/mailauth/blob/master/LICENSE) [![Go Reference](https://img.shields.io/badge/godoc-reference-blue)](https://pkg.go.dev/github.com/goloop/mailauth) [![Stay with Ukraine](https://img.shields.io/static/v1?label=Stay%20with&message=Ukraine%20%E2%99%A5&color=ffD700&labelColor=0057B8&style=flat)](https://u24.gov.ua/)
 
 # mailauth
 
@@ -63,3 +63,7 @@ Before submitting a change, run `go test -race ./...`, `go vet ./...` and `gofmt
 ## License
 
 MIT - [LICENSE](LICENSE).
+
+## Release v1.0.0
+
+First release.
