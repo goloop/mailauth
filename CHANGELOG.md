@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Update golang.org/x/net for the December 2026 IDNA security fix.
+
 Add VerifyARC, Assessment.Header and Signer.SealARC for RFC 8617. Verify
 the latest message and all seals. Keep forwarding trust separate.
 
