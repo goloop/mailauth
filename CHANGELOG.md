@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-29
+
+### Fixed
+- `Unsafe` is no longer set by a mechanism that follows the first `all` of an
+  SPF record. Such a mechanism never takes part in the decision, so
+  `v=spf1 -all +all` is a plain fail. Its syntax is still checked.
+
 ## [1.0.1] - 2026-12-29
 
 ### Fixed

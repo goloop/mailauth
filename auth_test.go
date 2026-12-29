@@ -131,6 +131,8 @@ func TestSPF(t *testing.T) {
 		{"ip4:192.0.2.44 -all broken:", PermError, false}, {"-all ip4:", PermError, false},
 		{"ip4:192.0.2.44 note= -all", Pass, false}, {"ip4:192.0.2.44 note=%x -all", PermError, false},
 		{"redirect= -all", PermError, false}, {"exp= ip4:192.0.2.44", PermError, false},
+		{"-all +all", Fail, false}, {"-all ip4:0.0.0.0/0", Fail, false}, {"~all ip6:::/0", SoftFail, false},
+		{"+all -all", Pass, true}, {"ip4:0.0.0.0/0 -all +all", Pass, true},
 		{"exists:%{ir}.host.%{d2} x=a=b -all", Pass, false}, {"exists:%{ir}=host.example.org -all", PermError, false},
 	} {
 		t.Run(tc.rule, func(t *testing.T) {

@@ -270,9 +270,14 @@ func (c *spfCheck) eval(name string, depth int) Status {
 	if !ok {
 		return PermError
 	}
+	// Nothing after the first all takes part in the decision, so nothing
+	// after it can make the policy unsafe either.
 	for _, m := range mechanisms {
 		if m.qualifier == Pass && (m.name == "all" || m.prefix.IsValid() && m.prefix.Bits() == 0) {
 			c.result.Unsafe = true
+		}
+		if m.name == "all" {
+			break
 		}
 	}
 	for _, m := range mechanisms {
