@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,9 +33,14 @@ type spfCheck struct {
 func SPF(ctx context.Context, dns Resolver, ip netip.Addr, from, hello string) SPFResult {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	local, d, ok := strings.Cut(from, "@")
+	// The domain follows the last "@": a quoted local part may hold one.
+	at := strings.LastIndexByte(from, '@')
+	local, d, ok := from[:max(at, 0)], from[at+1:], at >= 0
 	if from == "" {
 		local, d, ok = "postmaster", hello, true
+	}
+	if ok && local == "" {
+		local = "postmaster" // RFC 7208 section 4.3
 	}
 	d = domain(d)
 	if !ok || d == "" || local == "" || len(local) > 64 || !ip.IsValid() || dns == nil {
@@ -97,27 +101,28 @@ func parseSPF(record string) ([]mechanism, string, bool) {
 	var redirect string
 	exp, all := false, false
 	for _, term := range strings.Fields(record)[1:] {
-		if k, v, ok := splitTerm(term, '='); ok {
-			if k == "" || v == "" || !validModifier(k) {
+		// A modifier is a valid name before "=". Anything else is a
+		// mechanism, whose domain-spec may itself contain "=".
+		if k, v, ok := splitTerm(term, '='); ok && k != "" && validModifier(k) {
+			if !validMacro(v) {
 				return nil, "", false
 			}
 			switch strings.ToLower(k) {
 			case "redirect":
-				if redirect != "" || !validMacro(v) {
+				if redirect != "" || v == "" {
 					return nil, "", false
 				}
 				redirect = v
 			case "exp":
-				if exp || !validMacro(v) {
+				if exp || v == "" {
 					return nil, "", false
 				}
 				exp = true
 			}
-			continue
+			continue // an unknown modifier is ignored, even when empty
 		}
-		if all {
-			continue
-		}
+		// Terms after "all" never match, yet a syntax error anywhere in
+		// the record is still an error (RFC 7208 section 4.6).
 		m := mechanism{qualifier: Pass, ipv4: 32, ipv6: 128}
 		switch term[0] {
 		case '+':
@@ -393,8 +398,14 @@ func (c *spfCheck) validatedPTR() []string {
 			continue
 		}
 		ips, e := c.dns.LookupNetIP(c.ctx, c.network, name+".")
-		if e == nil && slices.Contains(ips[:min(len(ips), 10)], c.ip) {
-			c.ptr = append(c.ptr, name)
+		if e != nil {
+			continue
+		}
+		for _, ip := range ips[:min(len(ips), 10)] {
+			if ip.Unmap() == c.ip {
+				c.ptr = append(c.ptr, name)
+				break
+			}
 		}
 	}
 	return c.ptr

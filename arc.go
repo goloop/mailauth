@@ -101,6 +101,24 @@ func instance(value string) (int, string) {
 	return n, rest
 }
 
+// instanceTag reads the value of an i= tag: one or two digits, 1 to 50.
+func instanceTag(s string) int {
+	if len(s) < 1 || len(s) > 2 {
+		return 0
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	if n > maxARC {
+		return 0
+	}
+	return n
+}
+
 func arcCovered(names string) bool {
 	seen := false
 	for _, v := range strings.Split(names, ":") {
@@ -121,7 +139,18 @@ func collectARC(fields []header) ([]arcSet, error) {
 			continue
 		}
 		_, value, _ := strings.Cut(h.raw, ":")
-		n, rest := instance(value)
+		var n int
+		var rest string
+		var v map[string]string
+		if h.key == arcResults {
+			n, rest = instance(value)
+		} else {
+			// The tags of a signature or a seal come in any order.
+			var ok bool
+			if v, ok = tags(value); ok {
+				n = instanceTag(v["i"])
+			}
+		}
 		if n == 0 {
 			return nil, ErrARC
 		}
@@ -137,8 +166,7 @@ func collectARC(fields []header) ([]arcSet, error) {
 			set.aar = h.raw
 			continue
 		}
-		v, ok := tags(rest)
-		if _, dup := v["i"]; !ok || dup || domain(v["s"]) == "" || domain(v["d"]) == "" || v["b"] == "" || v["a"] == "" {
+		if domain(v["s"]) == "" || domain(v["d"]) == "" || v["b"] == "" || v["a"] == "" {
 			return nil, ErrARC
 		}
 		if h.key == arcMessage {
@@ -153,7 +181,7 @@ func collectARC(fields []header) ([]arcSet, error) {
 		}
 		for k := range v {
 			switch k {
-			case "d", "s", "b", "a", "cv", "t":
+			case "i", "d", "s", "b", "a", "cv", "t":
 			default:
 				return nil, ErrARC
 			}

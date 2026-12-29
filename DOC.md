@@ -5,12 +5,17 @@
 Pass the actual peer IP and envelope, including an empty reverse path, to `SPF`.
 The resolver must return absolute names consistently. An empty answer or a
 DNS error with IsNotFound indicates absence. Includes share ten DNS terms and
-two void lookups. Check Unsafe before approving a local sender. Avoid using
-a single SPF sample as authorization for a range of relay IPs.
+two void lookups. A syntax error anywhere in a record, including after
+`all`, yields PermError. Unknown modifiers are ignored. A sender without a
+local part is checked as postmaster. Check Unsafe before approving a local
+sender. Avoid using a single SPF sample as authorization for a range of
+relay IPs.
 
 Call `Verify` on the complete original CRLF bytes. The verifier checks up to
 eight signatures, supports simple and relaxed canonicalization, requires
 SHA-256 and full body coverage, and accepts RSA keys of 1024 to 4096 bits.
+A stray CR or LF inside a body line is signed data: adding or removing one
+breaks the signature.
 The caller bounds message size. Sign after editing headers using `Signer.Sign`
 and prepend the result. New RSA signatures require at least 2048 bits.
 
@@ -85,7 +90,8 @@ the separate validation of envelope addresses.
 
 Call VerifyARC on the input before rewriting any fields or the body.
 Use a deadline on the resolver context. Validation covers the most recent
-ARC-Message-Signature and every ARC-Seal. There are at most 50 sets and
+ARC-Message-Signature and every ARC-Seal. Their tags, including the
+instance, may come in any order. There are at most 50 sets and
 one TXT lookup per distinct selector and domain within this operation.
 No chain returns None. Structural, signature or DNS errors return Fail
 as required by RFC 8617. Pass only authenticates the chain. Treat every

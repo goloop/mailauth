@@ -51,52 +51,79 @@ func splitMail(raw []byte) ([]header, []byte, error) {
 }
 
 // compact collapses ASCII folding whitespace only. Unicode spaces are data.
-func compact(dst, src []byte, leading bool) []byte {
+// A header value is unfolded and loses its leading whitespace. In a body
+// line a stray CR or LF is data: dropping it would let a relay insert line
+// breaks into signed text without breaking the signature.
+func compact(dst, src []byte, body bool) []byte {
 	space := false
+	start := len(dst)
 	for _, c := range src {
-		switch c {
-		case '\r', '\n':
-			continue
-		case ' ', '\t':
+		if c == ' ' || c == '\t' {
 			space = true
-		default:
-			if space && (leading || len(dst) > 0) {
-				dst = append(dst, ' ')
-			}
-			dst = append(dst, c)
-			space = false
+			continue
 		}
+		if !body && (c == '\r' || c == '\n') {
+			continue
+		}
+		if space && (body || len(dst) > start) {
+			dst = append(dst, ' ')
+		}
+		dst = append(dst, c)
+		space = false
 	}
 	return dst
 }
 
+var twoSpaces = []byte("  ")
+
 func bodyDigest(body []byte, relaxed bool) string {
 	hash := sha256.New()
 	crlf := []byte("\r\n")
-	var scratch []byte
-	empty := 0
-	nonempty := false
-	for len(body) > 0 {
-		line, rest, _ := bytes.Cut(body, crlf)
-		body = rest
-		if relaxed {
-			scratch = compact(scratch[:0], line, true)
-			line = scratch
+	if !relaxed {
+		// Simple: drop empty lines at the end and close the last line.
+		end := len(body)
+		for end >= 2 && body[end-2] == '\r' && body[end-1] == '\n' {
+			end -= 2
 		}
-		if len(line) == 0 {
+		hash.Write(body[:end])
+		hash.Write(crlf)
+		return base64.StdEncoding.EncodeToString(hash.Sum(nil))
+	}
+	// Collect canonical lines and hash them in large blocks.
+	buf := make([]byte, 0, 32<<10)
+	empty := 0
+	for len(body) > 0 {
+		line := body
+		if i := bytes.Index(body, crlf); i >= 0 {
+			line, body = body[:i], body[i+2:]
+		} else {
+			body = nil
+		}
+		start := len(buf)
+		if n := len(line); n > 0 && line[n-1] != ' ' && bytes.IndexByte(line, '\t') < 0 && !bytes.Contains(line, twoSpaces) {
+			buf = append(buf, line...) // already canonical
+		} else {
+			buf = compact(buf, line, true)
+		}
+		if len(buf) == start {
 			empty++
 			continue
 		}
-		nonempty = true
-		for ; empty > 0; empty-- {
-			hash.Write(crlf)
+		if empty > 0 {
+			// Empty lines count only when text follows them.
+			n := len(buf) - start
+			buf = append(buf, bytes.Repeat(crlf, empty)...)
+			copy(buf[start+2*empty:], buf[start:start+n])
+			copy(buf[start:], bytes.Repeat(crlf, empty))
+			empty = 0
 		}
-		hash.Write(line)
-		hash.Write(crlf)
+		buf = append(buf, crlf...)
+		if len(buf) >= 24<<10 {
+			hash.Write(buf)
+			buf = buf[:0]
+		}
 	}
-	if !nonempty && !relaxed {
-		hash.Write(crlf)
-	}
+	hash.Write(buf)
 	return base64.StdEncoding.EncodeToString(hash.Sum(nil))
 }
 

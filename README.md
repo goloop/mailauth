@@ -64,6 +64,6 @@ Before submitting a change, run `go test -race ./...`, `go vet ./...` and `gofmt
 
 MIT - [LICENSE](LICENSE).
 
-## Release v1.0.0
+## Release v1.0.1
 
-First release.
+Stricter DKIM body canonicalization, SPF record parsing closer to RFC 7208 and ARC tags in any order.

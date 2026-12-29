@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -204,4 +205,34 @@ func FuzzARC(f *testing.F) {
 			t.Fatal("validation without keys")
 		}
 	})
+}
+
+// The tags of ARC-Seal and ARC-Message-Signature have no fixed order.
+func TestARCTagOrder(t *testing.T) {
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	s := Signer{Domain: "example.org", Key: priv, Selector: "one"}
+	txt, _ := PublicRecord(priv.Public())
+	dns := records{"one._domainkey.example.org": {txt}}
+	check := func(m []byte) ARCResult { return VerifyARC(t.Context(), dns, m, time.Time{}) }
+	p, e := s.SealARC(arcTestBody, check(arcTestBody), Assessment{Host: s.Domain})
+	if e != nil {
+		t.Fatal(e)
+	}
+	fields, _, e := splitMail(append(p, arcTestBody...))
+	if e != nil || fields[0].key != arcSeal || fields[1].key != arcMessage || fields[2].key != arcResults {
+		t.Fatal(fields, e)
+	}
+	seal := "ARC-Seal: a=ed25519-sha256; cv=none; d=example.org;\r\n\ts=one; i=1; b="
+	digest := arcDigest([]arcSet{{aar: fields[2].raw, ams: fields[1].raw, seal: seal}}, true)
+	seal += base64.StdEncoding.EncodeToString(ed25519.Sign(priv, digest[:]))
+	raw := []byte(seal + "\r\n" + fields[1].raw + "\r\n" + fields[2].raw + "\r\n" + string(arcTestBody))
+	if v := check(raw); v.Status != Pass || v.Instances != 1 || v.Last() != "example.org" {
+		t.Fatal(v)
+	}
+	for _, change := range [][2]string{{"i=1; b=", "b="}, {"i=1; b=", "i=1; i=1; b="}, {"i=1; b=", "i=x; b="}, {"i=1; b=", "i=100; b="}, {"i=1; b=", "i=2; b="}} {
+		m := bytes.Replace(raw, []byte(change[0]), []byte(change[1]), 1)
+		if bytes.Equal(m, raw) || check(m).Status != Fail {
+			t.Errorf("accepted %q", change)
+		}
+	}
 }

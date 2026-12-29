@@ -7,6 +7,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -126,6 +128,10 @@ func TestSPF(t *testing.T) {
 		{"ip4:0.0.0.0/0 -all", Pass, true}, {"ip4:192.0.2.44 broken", PermError, false}, {"ptr -all", Pass, false},
 		{"exists:%{ir}.host.%{d2} -all", Pass, false}, {"include:", PermError, false}, {"a/33 -all", PermError, false},
 		{"ip6:192.0.2.44", PermError, false}, {"-all redirect=_spf.example.org", Fail, false},
+		{"ip4:192.0.2.44 -all broken:", PermError, false}, {"-all ip4:", PermError, false},
+		{"ip4:192.0.2.44 note= -all", Pass, false}, {"ip4:192.0.2.44 note=%x -all", PermError, false},
+		{"redirect= -all", PermError, false}, {"exp= ip4:192.0.2.44", PermError, false},
+		{"exists:%{ir}.host.%{d2} x=a=b -all", Pass, false}, {"exists:%{ir}=host.example.org -all", PermError, false},
 	} {
 		t.Run(tc.rule, func(t *testing.T) {
 			r["example.org"] = []string{"v=spf1 " + tc.rule}
@@ -137,6 +143,16 @@ func TestSPF(t *testing.T) {
 	}
 	r["example.org"] = []string{"v=spf1 -all", "v=spf1 +all"}
 	if got := SPF(t.Context(), r, ip, "", "example.org"); got.Status != PermError {
+		t.Fatal(got)
+	}
+	r["example.org"] = []string{"v=spf1 exists:%{l}.%{ir}.host.example.org -all"}
+	r["ip4:postmaster.44.2.0.192.host.example.org"] = []string{"127.0.0.2"}
+	if got := SPF(t.Context(), r, ip, "@example.org", "client.test"); got.Status != Pass {
+		t.Fatal("no postmaster for an empty local part:", got)
+	}
+	r["example.org"] = []string{"v=spf1 ptr:example.org -all"}
+	r["ip4:out.example.org"] = []string{"::ffff:192.0.2.44"}
+	if got := SPF(t.Context(), r, ip, "\"odd@name\"@example.org", "client.test"); got.Status != Pass || got.Domain != "example.org" {
 		t.Fatal(got)
 	}
 	r["v6.test"] = []string{"v=spf1 ip6:2001:db8::/32 -all"}
@@ -198,6 +214,9 @@ func TestSignature(t *testing.T) {
 			check(bytes.Replace(signed, []byte("Test"), []byte("Other"), 1), Fail)
 			check(append([]byte("From: other@test\r\n"), signed...), Fail)
 			check(bytes.Replace(signed, []byte("hello"), []byte("hi"), 1), Fail)
+			check(bytes.Replace(signed, []byte("Test"), []byte("Te\nst"), 1), Fail)
+			check(bytes.Replace(signed, []byte("Test"), []byte("Te\rst"), 1), Fail)
+			check(bytes.Replace(signed, []byte("Test"), []byte("Test\r"), 1), Fail)
 			check(bytes.Replace(signed, []byte("; t="), []byte("; l=0; t="), 1), PermError)
 			r["s1._domainkey.example.com"] = []string{"v=DKIM1; p="}
 			check(signed, PermError)
@@ -323,4 +342,71 @@ func TestAuthorExistence(t *testing.T) {
 	if d := AssessDMARC(t.Context(), r, "sub.mail.example.org", Result{Status: Fail}, nil, skip); d.Requested != "none" {
 		t.Fatal(d)
 	}
+}
+
+// plainDigest is the canonicalization of RFC 6376 section 3.4 written line
+// by line, as a reference for the block-wise bodyDigest.
+func plainDigest(body []byte, relaxed bool) string {
+	var lines [][]byte
+	for len(body) > 0 {
+		line, rest, _ := bytes.Cut(body, []byte("\r\n"))
+		body = rest
+		if relaxed {
+			var out []byte
+			space := false
+			for _, c := range line {
+				if c == ' ' || c == '\t' {
+					space = true
+					continue
+				}
+				if space {
+					out = append(out, ' ')
+				}
+				out = append(out, c)
+				space = false
+			}
+			line = out
+		}
+		lines = append(lines, line)
+	}
+	for len(lines) > 0 && len(lines[len(lines)-1]) == 0 {
+		lines = lines[:len(lines)-1]
+	}
+	var text []byte
+	for _, line := range lines {
+		text = append(append(text, line...), '\r', '\n')
+	}
+	if len(text) == 0 && !relaxed {
+		text = []byte("\r\n")
+	}
+	sum := sha256.Sum256(text)
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+func TestBodyDigest(t *testing.T) {
+	pieces := []string{"a", "text", " ", "  ", "\t", "\r\n", "\r\n\r\n", "\r", "\n", " \r\n", strings.Repeat("long line ", 400), strings.Repeat("x\r\n", 5000)}
+	seed := uint32(1)
+	for round := 0; round < 500; round++ {
+		var body []byte
+		for n := round % 9; n > 0; n-- {
+			seed = seed*1664525 + 1013904223
+			body = append(body, pieces[int(seed>>16)%len(pieces)]...)
+		}
+		for _, relaxed := range []bool{false, true} {
+			if got, want := bodyDigest(body, relaxed), plainDigest(body, relaxed); got != want {
+				t.Fatalf("relaxed=%v body=%q", relaxed, body[:min(len(body), 80)])
+			}
+		}
+	}
+}
+
+func FuzzBodyDigest(f *testing.F) {
+	f.Add([]byte(" a  b \r\n\r\n\tc\r\n\r\n"))
+	f.Fuzz(func(t *testing.T, body []byte) {
+		for _, relaxed := range []bool{false, true} {
+			if bodyDigest(body, relaxed) != plainDigest(body, relaxed) {
+				t.Fatalf("relaxed=%v body=%q", relaxed, body)
+			}
+		}
+	})
 }
